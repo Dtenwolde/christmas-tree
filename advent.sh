@@ -5,8 +5,8 @@
 #
 #   ./advent.sh             today's door (from 1 to 24 December)
 #   ./advent.sh 8           the door of 8 December: the trick, what it gives, the challenges
-#   ./advent.sh 8 answer    an answer to that challenge, and what it gives
-#   ./advent.sh 8 harder    an answer to the harder challenge
+#   ./advent.sh 8 answer    an answer to that challenge, and what it gives (from the 9th on)
+#   ./advent.sh 8 harder    an answer to the harder challenge (from the 9th on)
 #   ./advent.sh list        the doors that are open so far (DAY=9 ./advent.sh list: as on the 9th)
 #
 # To try a challenge yourself: duckdb -init advent/north-pole.sql
@@ -48,12 +48,16 @@ sql="$(mktemp)"
 trap 'rm -f "$sql"' EXIT
 run() { duckdb -init /dev/null -c ".read '$dir/north-pole.sql'" -f "$sql"; }       # (~/.duckdbrc is not read)
 
+# An answer can be shown from the day after its door opens, as on the page.
+locked() { [ "$month" = 12 ] && [ "$today" -le 24 ] && [ "$day" -ge "$today" ]; }
+
 echo "$day December"
 echo
 case "${2:-}" in
     answer|harder)
         which=1; [ "$2" = harder ] && which=2
         [ -n "$(part "$which")" ] || { echo "Door $day has no harder challenge: every second day has one."; exit 0; }
+        if locked; then echo "The answers to door $day can be shown from $(( day + 1 )) December."; exit 0; fi
         part "$which"
         echo
         part "$which" | sed '1,/^$/d' > "$sql"
@@ -70,6 +74,7 @@ case "${2:-}" in
             part 2 | sed -n '1,/^$/p'
             hint="Answers: ./advent.sh $day answer, ./advent.sh $day harder"
         fi
+        if locked; then hint="The answers: from $(( day + 1 )) December"; fi
         echo "To try: duckdb -init advent/north-pole.sql      $hint"
         ;;
     *)

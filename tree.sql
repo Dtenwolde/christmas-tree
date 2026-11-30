@@ -28,7 +28,9 @@ opts AS (
            coalesce(getvariable('cols'), 79)::INT                                   AS cols,
            coalesce(getvariable('t')::DOUBLE, epoch_ms(now()) % 86400000 / 1000.0)  AS t,
            coalesce(getvariable('color'), true)::BOOL                               AS color,
-           coalesce(getvariable('now')::TIMESTAMP, localtimestamp)                  AS now,
+           -- (the cast, not localtimestamp: that one is in the icu extension, which a browser would have
+           -- to fetch before it could draw anything. Where icu is, as in the shell, the cast gives local time.)
+           coalesce(getvariable('now')::TIMESTAMP, now()::TIMESTAMP)                AS now,
            -- how many days of the calendar are open: none in November, all after the 24th
            CASE month(now) WHEN 12 THEN least(day(now), 24) WHEN 11 THEN 0 ELSE 24 END AS advent,
            least(coalesce(getvariable('solved'), 0)::INT, 24)                       AS solved,
