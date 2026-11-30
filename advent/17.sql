@@ -9,8 +9,8 @@ INTO NAME measure VALUE amount;
 
 -- Challenge
 --
--- The year, the speed and the weight of the two reindeer whose nose is not black,
--- one number per row. (name, measure, amount)
+-- The columns joined, speed and kg of the two reindeer whose nose is not black, one
+-- number per row. (name, measure, amount: the measure is the column's name)
 
 UNPIVOT (SELECT name, joined, speed, kg FROM reindeer WHERE nose <> 'black')
 ON joined, speed, kg

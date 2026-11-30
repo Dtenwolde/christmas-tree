@@ -8,6 +8,6 @@ DATE '2026-12-25' - DATE '2026-12-01';
 
 -- Challenge
 --
--- How many seconds do the 24 days of Advent have? Only the sum, no SELECT.
+-- How many seconds do the 24 days of Advent have? Only the calculation, no SELECT.
 
 24 * 24 * 60 * 60;

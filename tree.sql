@@ -54,7 +54,7 @@ calendar(day, what) AS (VALUES
 -- Everything that is not the tree or the snow: where it is measured from, what it is (for
 -- the few that move), the day of the calendar it arrives, rows down, columns right, the
 -- text, and its colour. Each also has a depth: 0 is in front of the tree, 1 behind it,
--- 2 behind that, far up in the sky.
+-- and what is higher is further back still, far up in the sky.
 sprites AS (
     SELECT CASE origin WHEN 'top' THEN top WHEN 'mid' THEN top + h // 2 ELSE base END + dy   AS y,
            CASE origin WHEN 'man' THEN cx + man WHEN 'cabin' THEN cabin ELSE cx END + dx      AS x,
@@ -134,14 +134,21 @@ sprites AS (
     WHERE advent >= 20 AND cabin >= 0 AND (k - floor(t * 2.5)::INT) % 3 = 0
     UNION ALL
     -- The northern lights: a band of colour that sways along the top of the sky.
-    SELECT y, x, '~', ['92', '96', '94', '95'][1 + (x + floor(t * 3)::INT) // 12 % 4], 2
+    SELECT y, x, '~', ['92', '96', '94', '95'][1 + (x + floor(t * 3)::INT) // 12 % 4], 3
     FROM dims, range(4) down(y), range(dims.cols) across(x)
     WHERE advent >= 22 AND abs(y - (1.5 + 1.4 * sin(x / 8.0 + t / 4))) < 0.7 + 0.4 * sin(x / 3.0 - t / 2)
     UNION ALL
     -- A star for every challenge of the calendar that was solved (the page keeps count).
-    SELECT (hash(k, 11) % (top + h // 2))::INT, (hash(k, 12) % cols)::INT, '+',
-           if(hash(k, floor(t * 2)::INT) % 5 = 0, '33', '1;93'), 2
-    FROM dims, range(least(solved, 24)) stars(k)),
+    -- Each has a cell of its own in the upper sky, clear of the tree, of the moon and of
+    -- where the sleigh flies, and in front of the northern lights: all of them can always
+    -- be seen. The cells are taken in a fixed order, so a new star leaves the others be.
+    SELECT y, x, '+', if(hash(y, x, floor(t * 2)::INT) % 5 = 0, '33', '1;93'), 2
+    FROM (SELECT y, x, t, solved, row_number() OVER (ORDER BY hash(y, x, 11)) AS nth
+          FROM dims, range(dims.top + dims.h // 2) down(y), range(dims.cols) across(x)
+          WHERE (y < top OR abs(x - cx) > y - top + 2)             -- the tree and its star
+            AND y NOT IN (top // 3, top // 3 + 1)                  -- where the sleigh flies
+            AND NOT (y <= 4 AND x >= cols - 10))                   -- the moon
+    WHERE nth <= least(solved, 24)),
 
 -- The snow: every flake falls at a speed of its own, drifts with the wind and sways, and
 -- starts again at the top in another column.
