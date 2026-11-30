@@ -9,6 +9,7 @@
 <style>
   :root { --mono: ui-monospace, "SF Mono", Menlo, Consolas, "DejaVu Sans Mono", "Liberation Mono", monospace; }
   html, body { height: 100%; margin: 0; }
+  [hidden] { display: none !important; }           /* hidden is hidden, whatever else is said about the element */
   /* Nothing may be wider than the screen: a phone zooms the whole page out to fit what is. */
   html { overflow: hidden; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
   body { background: #0b1020; color: #c8ccd4; overflow: hidden; display: flex; flex-direction: column; }
@@ -47,6 +48,10 @@
   dialog header { display: flex; align-items: baseline; gap: 0.7em; }
   dialog h2 { flex: 1; margin: 0; font-size: 20px; color: #fff; }
   dialog h3 { margin: 1.3em 0 0; padding-top: 0.9em; border-top: 1px solid #2c3656; font-size: 16px; color: #fff; }
+  #tables { margin-top: 0.6em; font: 13px/1.7 var(--mono); color: #aeb8d0; }
+  #tables div { display: flex; gap: 1em; }
+  #tables button { flex: none; width: 6.5em; text-align: left; font: inherit; color: #ffd75f; }
+  #schema .note { margin: 0.4em 0 0.6em; font-size: 12px; color: #6b7389; }
   .when { color: #ffd75f; font: 13px var(--mono); white-space: nowrap; }
   .tag { border-radius: 3px; padding: 0 0.4em; font-size: 12px; font-weight: 600; white-space: nowrap; }
   .new { color: #0b1020; background: #ffd75f; }
@@ -59,9 +64,11 @@
   textarea:focus { outline: none; border-color: #5fa8ff; }
   @media (pointer: coarse) { textarea { font-size: 16px; } }   /* (an iPhone zooms in on a field with smaller text) */
   .bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 10px 0; font-size: 12px; color: #6b7389; }
-  button.do { font: 13px system-ui, sans-serif; padding: 5px 14px; color: #c8ccd4; background: #1a2440; border: 1px solid #2c3656;
-              border-radius: 6px; cursor: pointer; }
-  button.do:hover { border-color: #8f9bb8; }
+  .do { font: 13px system-ui, sans-serif; padding: 5px 14px; color: #c8ccd4; background: #1a2440; border: 1px solid #2c3656;
+        border-radius: 6px; cursor: pointer; text-decoration: none; display: inline-block; }
+  .do:hover { border-color: #8f9bb8; }
+  #take { margin: 1.2em 0 0; padding-top: 1em; border-top: 1px solid #2c3656; }
+  #take code { font: 12px var(--mono); color: #aeb8d0; }
   button.go { color: #0b1020; background: #ffd75f; border-color: #ffd75f; font-weight: 600; }
   button.plain { border: 0; background: none; color: #8f9bb8; font: 13px system-ui, sans-serif; cursor: pointer; padding: 0 2px; }
   button.plain:hover { color: #fff; }
@@ -104,9 +111,16 @@
   <div class="bar">
     <button id="run" class="do go">Run</button>
     <button id="reset" class="do">Reset</button>
-    <span>Change it and run it again (&#8984; or Ctrl + Enter). Tables: reindeer, children, presents, route, snowfall.</span>
+    <span>Change it and run it again (&#8984; or Ctrl + Enter).</span>
   </div>
   <div id="result" class="result"></div>
+
+  <section id="schema">
+    <h3>The tables</h3>
+    <div id="tables"></div>
+    <div class="note">A click on a name shows what is in the table.</div>
+    <div id="peek" class="result"></div>
+  </section>
 
   <section id="easy" class="challenge">
     <h3>Challenge<span class="tag done" hidden>solved</span><span class="tag seen" hidden>answer shown</span></h3>
@@ -142,6 +156,11 @@
     <button class="plain x close" aria-label="Close">&#x2715;</button>
   </header>
   <ol id="days"></ol>
+  <div id="take" class="bar" hidden>
+    <button id="save" class="do go">Download my answers</button>
+    <a class="do" href="advent/north-pole.duckdb" download>The tables as a DuckDB file</a>
+    <span>To go on in your own DuckDB: <code>duckdb -init advent-answers.sql</code>, or only the tables: <code>duckdb north-pole.duckdb</code></span>
+  </div>
 </dialog>
 
 <script type="module">
@@ -414,7 +433,39 @@ async function compare(conn, mine, answer) {
 
 let duck = null;                                    // the connection, once there is a DuckDB
 let current, day0;
-const runExample = () => duck && run(duck, $('sql').value, $('result'));
+const runExample = async () => { if (duck) { await run(duck, $('sql').value, $('result')); showTables(); } };
+
+// The tables there are, each with its columns: what the challenges are about. A click on a
+// name shows what is in the table, and a second click puts it away. (Asked of DuckDB every
+// time something ran: a table that was made in a box is there as well.)
+let peeking = null;
+async function showTables() {
+  if (!duck) return;
+  try {
+    const found = await duck.query(`SELECT table_name, string_agg(column_name, ', ' ORDER BY column_index)
+                                    FROM duckdb_columns()
+                                    WHERE NOT internal AND schema_name = 'main' AND database_name = current_database()
+                                    GROUP BY table_name, table_oid ORDER BY table_oid`);
+    const names = column(found, 0), columns = column(found, 1);
+    $('tables').replaceChildren(...names.map((name, k) => {
+      const row = document.createElement('div'), button = document.createElement('button'), list = document.createElement('span');
+      button.className = 'plain';
+      button.textContent = name;
+      button.addEventListener('click', () => peek(name));
+      list.textContent = columns[k];
+      row.append(button, list);
+      return row;
+    }));
+  } catch { /* the list stays as it was */ }
+}
+async function peek(name) {
+  const out = $('peek');
+  out.replaceChildren();
+  if (peeking === name) { peeking = null; return; }
+  peeking = name;
+  try { show(out, await table(duck, `FROM "${name.replaceAll('"', '""')}"`)); }
+  catch (error) { say(out, reason(error), 'error'); }
+}
 function fit(box, sql, least) { box.value = sql; box.rows = Math.max(least, Math.min(16, sql.split('\n').length + 1)); }
 
 // The two challenges a door can have: where each is on the page, and what is kept of it.
@@ -449,6 +500,7 @@ async function open(day) {
   $('about').append(rest);
   fit($('sql'), current.sql, 3);
   $('result').replaceChildren();
+  $('peek').replaceChildren(); peeking = null;
   levels.forEach((level, k) => {
     const challenge = current.challenges[k];
     level.box.hidden = !challenge;
@@ -474,6 +526,7 @@ async function check(level) {
   verdict.className = 'verdict'; verdict.textContent = '';
   kept.set(level.draft + day0, box.value);
   const mine = await run(duck, box.value, out);
+  showTables();
   if (!mine) { if (!out.querySelector('.error')) verdict.textContent = 'Write a query that gives the answer.'; return; }
   try {
     const { query: answer } = await ask(duck, challenge.answer);
@@ -485,6 +538,7 @@ async function check(level) {
       verdict.className = 'verdict yes';
       level.done.add(day0);
       kept.set(level.store, [...level.done]);
+      kept.set('won-' + level.store + '-' + day0, box.value);    // what was accepted, for the file of answers
       piece(level, 'done').hidden = false;
       showDoors();
     }
@@ -498,6 +552,7 @@ async function list() {
   $('card').close();
   $('tally').textContent = '';
   $('days').replaceChildren();
+  $('take').hidden = !shown;
   if (!$('list').open) $('list').showModal();
   if (!shown) { const li = document.createElement('li'); li.textContent = 'The first door opens on 1 December.'; $('days').append(li); return; }
   const days = Array.from({ length: shown }, (_, k) => k + 1);
@@ -518,6 +573,67 @@ async function list() {
     return li;
   }));
 }
+
+// The answers so far as a file of SQL that DuckDB's shell runs as it is: the tables, then
+// every challenge of the open doors with what was written for it. What was accepted is
+// SQL; what is not solved yet is a comment, so that the file never stops halfway.
+let tables = '';                                    // advent/north-pole.sql, once it was fetched
+const remark = (text, width = 86) => {              // as comment lines of a readable width
+  const lines = [];
+  let line = '';
+  for (const word of text.split(/\s+/).filter(Boolean)) {
+    if (line && line.length + 1 + word.length > width) { lines.push(line); line = word; }
+    else line = line ? line + ' ' + word : word;
+  }
+  if (line) lines.push(line);
+  return lines.map(l => '-- ' + l).join('\n');
+};
+async function answersFile() {
+  if (!tables) tables = await (await fetch('advent/north-pole.sql')).text();
+  const days = Array.from({ length: shown }, (_, k) => k + 1);
+  const behind = await Promise.all(days.map(d => trick(d).catch(() => null)));
+  const d = date(), rule = title => '-- ' + '-'.repeat(64) + ' ' + title;
+  const out = [
+    '-- My answers to the DuckDB Advent calendar, https://advent.duckdb.org',
+    `-- Doors 1 to ${shown}, as they were on ${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}.`,
+    '--',
+    '-- To go on in your own DuckDB (2.0 or later):',
+    '--',
+    '--   duckdb -init advent-answers.sql',
+    '--',
+    '-- makes the tables, runs the answers that were accepted, and leaves you in the shell.',
+    '-- What is not solved yet is a comment: take the dashes off to work on it.',
+    '',
+    rule('the tables'),
+    '',
+    tables.replace(/^(?:--[^\n]*\n)+\s*/, '').trim(),
+  ];
+  days.forEach((day, k) => {
+    if (!behind[k]) return;
+    out.push('', rule(`${day} December: ${behind[k].title}`));
+    levels.forEach((level, n) => {
+      const challenge = behind[k].challenges[n];
+      if (!challenge) return;
+      const key = level.store + '-' + day, done = level.done.has(day);
+      const accepted = done ? String(kept.get('won-' + key, '')).trim() : '', draft = String(kept.get(level.draft + day, '')).trim();
+      const state = done ? 'solved' : seen.has(key) ? 'answer shown' : 'not solved yet';
+      out.push('', remark(`${n ? 'Harder challenge' : 'Challenge'} (${state}): ${challenge.task}`), '');
+      if (accepted) out.push(accepted + (/;\s*$/.test(accepted) ? '' : accepted.split('\n').at(-1).includes('--') ? '\n;' : ';'));
+      else if (draft) out.push(draft.split('\n').map(l => ('-- ' + l).trimEnd()).join('\n'));
+      else out.push('-- (nothing written yet)');
+    });
+  });
+  return out.join('\n') + '\n';
+}
+$('save').addEventListener('click', async () => {
+  const link = document.createElement('a');
+  link.href = URL.createObjectURL(new Blob([await answersFile()], { type: 'application/sql' }));
+  link.download = 'advent-answers.sql';
+  document.body.append(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(link.href), 60000);
+});
 
 for (const box of [$('card'), $('list')]) {
   box.querySelector('.close').addEventListener('click', () => box.close());
@@ -542,6 +658,7 @@ levels.forEach((level, k) => {
     fit(piece(level, 'try'), current.challenges[k].answer, 5);
   });
   withEnter(piece(level, 'try'), () => check(level));
+  piece(level, 'try').addEventListener('input', () => kept.set(level.draft + day0, piece(level, 'try').value));   // a draft is kept as it is typed
 });
 
 // On the public site, ?day=7 in the address asks for door 7 (see `pretend` for what it is here).
@@ -561,7 +678,8 @@ try {
 
   // The tables the tricks query. The doors work from here on (and a door that was opened
   // while DuckDB was still on its way gets its result now).
-  for (const s of statements(await (await fetch('advent/north-pole.sql')).text())) await conn.query(s);
+  tables = await (await fetch('advent/north-pole.sql')).text();
+  for (const s of statements(tables)) await conn.query(s);
   duck = conn;
   if ($('card').open) runExample();
 
@@ -573,19 +691,32 @@ try {
   async function tell(name, value) {
     if (told[name] !== value) { told[name] = value; await conn.query(`SET VARIABLE ${name} = ${value}`); }
   }
+  let failed = 0;
   async function draw() {
     const started = performance.now();
     if (!document.hidden) {
       showDoors();
-      await tell('rows', space.rows);
-      await tell('cols', space.cols);
-      await tell('now', `'${clock()}'`);
-      await tell('solved', solved.size);
-      await tell('harder', harder.size);
-      const lines = column(await conn.query(sql), 0);
-      const next = lines.join('\n');
-      if (next !== picture) { picture = next; paint(lines); }       // (most frames change a few cells, some none)
-      document.documentElement.dataset.frames = ++frames;
+      try {
+        const now = `'${clock()}'`;
+        if (told.now !== now) told = {};                // once a second all of it again: a door's box may have set one of these
+        await tell('rows', space.rows);
+        await tell('cols', space.cols);
+        await tell('now', now);
+        await tell('solved', solved.size);
+        await tell('harder', harder.size);
+        const lines = column(await conn.query(sql), 0);
+        const next = lines.join('\n');
+        if (next !== picture) { picture = next; paint(lines); }     // (most frames change a few cells, some none)
+        document.documentElement.dataset.frames = ++frames;
+        failed = 0;
+      } catch (error) {
+        // A frame that fails after others worked: most likely a door's box set one of the
+        // scene's variables to something it cannot draw with (SET VARIABLE cols = 'wide').
+        // All of them are told again. Only an error that stays is shown, and the first frame's.
+        if (!frames) throw error;
+        told = {};
+        if (++failed > 10) { picture = ''; tree.textContent = 'The tree could not be drawn here.\n\n' + error; }
+      }
     }
     setTimeout(draw, Math.max(0, 1000 / FPS - (performance.now() - started)));
   }
