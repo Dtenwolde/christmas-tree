@@ -8,6 +8,7 @@
 #   ./advent.sh 8 answer    an answer to that challenge, and what it gives (from the 9th on)
 #   ./advent.sh 8 harder    an answer to the harder challenge (from the 9th on)
 #   ./advent.sh list        the doors that are open so far (DAY=9 ./advent.sh list: as on the 9th)
+#   ./advent.sh tables      the tables the challenges are about, with their columns
 #
 # To try a challenge yourself: duckdb -init advent/north-pole.sql
 
@@ -22,6 +23,12 @@ if [ -n "${DAY:-}" ]; then month=12; today="$DAY"; fi
 if [ "$month" = 12 ]; then open=$(( today < 24 ? today : 24 )); elif [ "$month" = 11 ]; then open=0; else open=24; fi
 
 day="${1:-}"
+if [ "$day" = tables ]; then
+    duckdb -init /dev/null -c ".read '$dir/north-pole.sql'" \
+        -c "SELECT table_name AS \"table\", string_agg(column_name, ', ' ORDER BY column_index) AS columns
+            FROM duckdb_columns() WHERE NOT internal GROUP BY table_name, table_oid ORDER BY table_oid"
+    exit 0
+fi
 if [ "$day" = list ]; then
     [ "$open" -gt 0 ] || { echo "The first door opens on 1 December."; exit 0; }
     for d in $(seq 1 "$open"); do
@@ -75,7 +82,7 @@ case "${2:-}" in
             hint="Answers: ./advent.sh $day answer, ./advent.sh $day harder"
         fi
         if locked; then hint="The answers: from $(( day + 1 )) December"; fi
-        echo "To try: duckdb -init advent/north-pole.sql      $hint"
+        echo "The tables: ./advent.sh tables      To try: duckdb -init advent/north-pole.sql      $hint"
         ;;
     *)
         echo "advent.sh: after the day comes answer or harder" >&2; exit 1 ;;

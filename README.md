@@ -18,6 +18,7 @@ Needs the [DuckDB](https://duckdb.org) command line, 2.0 or later.
     ./advent.sh 8                            # the door of 8 December
     ./advent.sh 8 answer                     # an answer, from the day after
     ./advent.sh list                         # the doors that are open so far
+    ./advent.sh tables                       # the tables the challenges are about
     duckdb -init advent/north-pole.sql       # a shell with the tables, to try a challenge
 
 ## The page, on your own machine
@@ -35,6 +36,15 @@ shows the page as on 7 December.
 | `index.html` | the page: runs `tree.sql` with DuckDB-Wasm and shows the doors |
 | `advent/01.sql` … `24.sql` | a day each: the trick, an example, a challenge with an answer, and on even days a harder one |
 | `advent/north-pole.sql` | the tables the examples and challenges query |
+| `advent/north-pole.duckdb` | the same tables as a DuckDB file, for the page's download |
 | `tree.sh`, `advent.sh` | the scene and the doors in a terminal |
+
+Under "All doors" the page offers your answers so far as `advent-answers.sql`, a file that
+`duckdb -init advent-answers.sql` runs as it is, and the tables as a DuckDB file. After a
+change to `north-pole.sql`, make that file again:
+
+    rm -f advent/north-pole.duckdb
+    duckdb -c "ATTACH 'advent/north-pole.duckdb' AS north_pole (BLOCK_SIZE 16384); USE north_pole" \
+           -c ".read advent/north-pole.sql"
 
 MIT licence.
