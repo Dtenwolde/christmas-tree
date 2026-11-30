@@ -1,12 +1,14 @@
 -- FROM first
 --
 -- A query can start with the table. Without a SELECT you get every column: this is
--- the whole query. Meet the reindeer.
+-- the whole query. With one, the two just swap places and the SELECT comes after
+-- the FROM: FROM reindeer SELECT name, speed. Meet the reindeer.
 
 FROM reindeer;
 
 -- Challenge
 --
--- Show the whole table of presents, without writing SELECT.
+-- The name and the town of every child, in a query that starts with FROM.
 
-FROM presents;
+FROM children
+SELECT name, town;

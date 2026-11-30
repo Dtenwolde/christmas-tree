@@ -14,3 +14,13 @@ FROM reindeer;
 
 SELECT * EXCLUDE (elf) REPLACE ((kg * 1000)::INT AS kg)
 FROM presents;
+
+-- Harder challenge
+--
+-- Every present next to the child who gets it: all the columns of both tables,
+-- but the child's name only once, and instead of the list of wishes how many
+-- wishes there are. (the columns of presents, then age, town, wishes)
+
+SELECT * EXCLUDE (name) REPLACE (len(wishes) AS wishes)
+FROM presents
+JOIN children ON child = name;

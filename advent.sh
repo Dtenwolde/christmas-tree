@@ -1,10 +1,12 @@
 #!/usr/bin/env bash
-# A door of the Advent calendar, in the terminal: a DuckDB trick a day, with a challenge.
-# The tricks are the files of advent/, the tables they query are advent/north-pole.sql.
+# A door of the Advent calendar, in the terminal: a DuckDB trick a day, with a challenge
+# (and on every second day a harder one). The tricks are the files of advent/, the tables
+# they query are advent/north-pole.sql.
 #
 #   ./advent.sh             today's door (from 1 to 24 December)
-#   ./advent.sh 7           the door of 7 December: the trick, what it gives, the challenge
-#   ./advent.sh 7 answer    an answer to that challenge, and what it gives
+#   ./advent.sh 8           the door of 8 December: the trick, what it gives, the challenges
+#   ./advent.sh 8 answer    an answer to that challenge, and what it gives
+#   ./advent.sh 8 harder    an answer to the harder challenge
 #   ./advent.sh list        the doors that are open so far (DAY=9 ./advent.sh list: as on the 9th)
 #
 # To try a challenge yourself: duckdb -init advent/north-pole.sql
@@ -23,7 +25,8 @@ day="${1:-}"
 if [ "$day" = list ]; then
     [ "$open" -gt 0 ] || { echo "The first door opens on 1 December."; exit 0; }
     for d in $(seq 1 "$open"); do
-        printf '%2d December   %s\n' "$d" "$(head -1 "$dir/$(printf '%02d' "$d").sql" | sed 's/^-- //')"
+        file="$dir/$(printf '%02d' "$d").sql"
+        printf '%2d December   %s%s\n' "$d" "$(head -1 "$file" | sed 's/^-- //')" "$(grep -q '^-- Harder challenge$' "$file" && echo '   (with a harder challenge)')"
     done
     exit 0
 fi
@@ -38,23 +41,37 @@ case "$day" in ''|*[!0-9]*) echo "advent.sh: a day is a number from 1 to 24" >&2
 trick="$dir/$(printf '%02d' "$day").sql"
 [ -f "$trick" ] || { echo "advent.sh: there is no door $day (1 to 24)" >&2; exit 1; }
 
-# A file is the example, then a comment that starts with "Challenge", then an answer to it.
-part="$(mktemp)"
-trap 'rm -f "$part"' EXIT
-run() { duckdb -init /dev/null -c ".read '$dir/north-pole.sql'" -f "$part"; }      # (~/.duckdbrc is not read)
+# A file is the example, then a comment that starts with "Challenge" and an answer to it,
+# and on some days the same again under "Harder challenge". Part 0, 1 and 2 of the file:
+part() { awk -v want="$1" '/^-- (Challenge|Harder challenge)$/ { n++ } n == want' "$trick"; }
+sql="$(mktemp)"
+trap 'rm -f "$sql"' EXIT
+run() { duckdb -init /dev/null -c ".read '$dir/north-pole.sql'" -f "$sql"; }       # (~/.duckdbrc is not read)
 
 echo "$day December"
 echo
-if [ "${2:-}" = answer ]; then
-    sed -n '/^-- Challenge$/,$p' "$trick"
-    echo
-    sed '1,/^-- Challenge$/d' "$trick" | sed '1,/^$/d' > "$part"
-    run
-else
-    sed '/^-- Challenge$/,$d' "$trick"
-    sed '/^-- Challenge$/,$d' "$trick" > "$part"
-    run
-    echo
-    sed -n '/^-- Challenge$/,/^$/p' "$trick"
-    echo "To try it: duckdb -init advent/north-pole.sql      An answer: ./advent.sh $day answer"
-fi
+case "${2:-}" in
+    answer|harder)
+        which=1; [ "$2" = harder ] && which=2
+        [ -n "$(part "$which")" ] || { echo "Door $day has no harder challenge: every second day has one."; exit 0; }
+        part "$which"
+        echo
+        part "$which" | sed '1,/^$/d' > "$sql"
+        run
+        ;;
+    '')
+        part 0
+        part 0 > "$sql"
+        run
+        echo
+        part 1 | sed -n '1,/^$/p'
+        hint="An answer: ./advent.sh $day answer"
+        if [ -n "$(part 2)" ]; then
+            part 2 | sed -n '1,/^$/p'
+            hint="Answers: ./advent.sh $day answer, ./advent.sh $day harder"
+        fi
+        echo "To try: duckdb -init advent/north-pole.sql      $hint"
+        ;;
+    *)
+        echo "advent.sh: after the day comes answer or harder" >&2; exit 1 ;;
+esac

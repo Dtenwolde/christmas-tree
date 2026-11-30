@@ -21,3 +21,14 @@ SET VARIABLE rudolph = (SELECT speed FROM reindeer WHERE name = 'Rudolph');
 SELECT name, speed
 FROM reindeer
 WHERE speed > $rudolph;
+
+-- Harder challenge
+--
+-- Keep the names of the three fastest reindeer in a variable, as a list. Then
+-- show every reindeer, and whether it is one of the three. (name, top3)
+
+SET VARIABLE fastest = (SELECT max_by(name, speed, 3) FROM reindeer);
+
+SELECT name,
+       top3: name IN $fastest
+FROM reindeer;

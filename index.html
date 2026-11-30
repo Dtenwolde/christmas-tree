@@ -24,6 +24,7 @@
   .door:hover:not(:disabled) { border-color: #8f9bb8; color: #fff; }
   .door:disabled { opacity: 0.3; cursor: default; }
   .door.solved { color: #5fd75f; border-color: #2f7d3a; }
+  .door.starred { color: #ffd75f; font-weight: bold; }
   .door.today { color: #ffd75f; border-color: #ffd75f; animation: glow 2.4s ease-in-out infinite; }
   .door.list { padding: 0 9px; font-family: system-ui, sans-serif; }
   @keyframes glow { 50% { box-shadow: 0 0 10px #ffd75f99; } }
@@ -40,6 +41,7 @@
   .tag { border-radius: 3px; padding: 0 0.4em; font-size: 12px; font-weight: 600; white-space: nowrap; }
   .new { color: #0b1020; background: #ffd75f; }
   .done { color: #0b1020; background: #5fd75f; margin-left: 0.5em; }
+  .gold { background: #ffd75f; }
   dialog p { margin: 0.6em 0 0.9em; }
   textarea { display: block; width: 100%; box-sizing: border-box; resize: vertical; padding: 10px 12px; font: 13px/1.45 var(--mono);
              color: #e6e9f0; background: #0b1020; border: 1px solid #2c3656; border-radius: 6px; tab-size: 4; }
@@ -52,8 +54,8 @@
   button.plain { border: 0; background: none; color: #8f9bb8; font: 13px system-ui, sans-serif; cursor: pointer; padding: 0 2px; }
   button.plain:hover { color: #fff; }
   .x { font-size: 18px !important; }
-  #verdict { font-size: 14px; color: #c8ccd4; }
-  #verdict.yes { color: #5fd75f; font-weight: 600; }
+  .verdict { font-size: 14px; color: #c8ccd4; }
+  .verdict.yes { color: #5fd75f; font-weight: 600; }
   .result { overflow: auto; max-height: 40vh; }
   .result table { border-collapse: collapse; font: 13px/1.4 var(--mono); white-space: pre; }
   .result th, .result td { padding: 3px 12px; border: 1px solid #2c3656; text-align: left; }
@@ -94,16 +96,28 @@
   </div>
   <div id="result" class="result"></div>
 
-  <section id="challenge">
-    <h3>Challenge<span id="done" class="tag done" hidden>solved</span></h3>
-    <p id="task"></p>
-    <textarea id="try" wrap="off" rows="5" spellcheck="false" autocapitalize="off" autocomplete="off" aria-label="Your answer" placeholder="Your query"></textarea>
+  <section id="easy" class="challenge">
+    <h3>Challenge<span class="tag done" hidden>solved</span></h3>
+    <p class="task"></p>
+    <textarea class="try" wrap="off" rows="5" spellcheck="false" autocapitalize="off" autocomplete="off" aria-label="Your answer" placeholder="Your query"></textarea>
     <div class="bar">
-      <button id="check" class="do go">Check</button>
-      <button id="reveal" class="do">Show an answer</button>
-      <span id="verdict" role="status"></span>
+      <button class="do go check">Check</button>
+      <button class="do reveal">Show an answer</button>
+      <span class="verdict" role="status"></span>
     </div>
-    <div id="mine" class="result"></div>
+    <div class="result mine"></div>
+  </section>
+
+  <section id="hard" class="challenge">
+    <h3>Harder challenge<span class="tag done gold" hidden>solved</span></h3>
+    <p class="task"></p>
+    <textarea class="try" wrap="off" rows="5" spellcheck="false" autocapitalize="off" autocomplete="off" aria-label="Your answer to the harder challenge" placeholder="Your query"></textarea>
+    <div class="bar">
+      <button class="do go check">Check</button>
+      <button class="do reveal">Show an answer</button>
+      <span class="verdict" role="status"></span>
+    </div>
+    <div class="result mine"></div>
   </section>
 </dialog>
 
@@ -149,7 +163,7 @@ const kept = {
   get(key, otherwise) { try { return JSON.parse(localStorage.getItem('advent-' + key)) ?? otherwise; } catch { return otherwise; } },
   set(key, value) { try { localStorage.setItem('advent-' + key, JSON.stringify(value)); } catch { /* a browser that keeps nothing */ } },
 };
-const solved = new Set(kept.get('solved', []));
+const solved = new Set(kept.get('solved', [])), harder = new Set(kept.get('harder', []));     // days, by challenge
 
 // ---------------------------------------------------------------- the picture
 
@@ -231,20 +245,23 @@ $('doors').append(all);
 
 let shown = 0, state;                               // how many doors are open, and what the doors last showed
 function showDoors() {
-  const d = date(), n = opened(d), now = n + ':' + [...solved].join();
+  const d = date(), n = opened(d), now = n + ':' + [...solved].join() + ':' + [...harder].join();
   if (now === state) return;
   state = now; shown = n;
   doors.forEach((door, k) => {
     door.disabled = k + 1 > n;
     door.classList.toggle('today', k + 1 === n && d.getMonth() === 11 && d.getDate() <= 24);
     door.classList.toggle('solved', solved.has(k + 1));
-    door.title = k + 1 > n ? `Opens on ${k + 1} December` : `${k + 1} December` + (solved.has(k + 1) ? ': solved' : '');
+    door.classList.toggle('starred', harder.has(k + 1));
+    door.title = k + 1 > n ? `Opens on ${k + 1} December`
+      : `${k + 1} December` + (harder.has(k + 1) ? ': the harder challenge solved' : solved.has(k + 1) ? ': solved' : '');
   });
 }
 showDoors();
 
 // A trick is a file of SQL: a comment with its title and what it is about, the example,
 // then a comment that starts with "Challenge" and says what to find, and an answer to it.
+// Every second day has a "Harder challenge" after that, written the same way.
 const tricks = new Map();
 async function trick(day) {
   if (!tricks.has(day)) {
@@ -253,11 +270,12 @@ async function trick(day) {
     const part = text => {
       const lines = text.trim().split('\n'), comment = [];
       while (lines.length && lines[0].startsWith('--')) comment.push(lines.shift().replace(/^-- ?/, ''));
-      return { head: comment[0], words: comment.slice(1).join(' ').trim(), sql: lines.join('\n').trim() };
+      return { head: comment[0].trim(), words: comment.slice(1).join(' ').trim(), sql: lines.join('\n').trim() };
     };
-    const [first, second] = (await response.text()).split(/^(?=-- Challenge\s*$)/m);
-    const example = part(first), challenge = second ? part(second) : null;
-    tricks.set(day, { title: example.head, about: example.words, sql: example.sql, task: challenge?.words, answer: challenge?.sql });
+    const [example, ...rest] = (await response.text()).split(/^(?=-- (?:Challenge|Harder challenge)\s*$)/m).map(part);
+    const challenge = head => { const found = rest.find(p => p.head === head); return found && { task: found.words, answer: found.sql }; };
+    tricks.set(day, { title: example.head, about: example.words, sql: example.sql,
+                      challenges: [challenge('Challenge'), challenge('Harder challenge')] });
   }
   return tricks.get(day);
 }
@@ -377,10 +395,17 @@ let current, day0;
 const runExample = () => duck && run(duck, $('sql').value, $('result'));
 function fit(box, sql, least) { box.value = sql; box.rows = Math.max(least, Math.min(16, sql.split('\n').length + 1)); }
 
+// The two challenges a door can have: where each is on the page, and what is kept of it.
+const levels = [
+  { box: $('easy'), done: solved, store: 'solved', draft: 'try-', cheer: 'Solved! A star for your sky.' },
+  { box: $('hard'), done: harder, store: 'harder', draft: 'try-hard-', cheer: 'Solved! A big star for your sky.' },
+];
+const piece = (level, part) => level.box.querySelector('.' + part);
+
 async function open(day) {
   if (day > shown) return;
   try { current = await trick(day); }
-  catch (error) { current = { title: 'This door is stuck', about: reason(error), sql: '' }; }
+  catch (error) { current = { title: 'This door is stuck', about: reason(error), sql: '', challenges: [] }; }
   day0 = day;
   $('when').textContent = `${day} December`;
   $('title').textContent = current.title;
@@ -390,34 +415,38 @@ async function open(day) {
   $('about').append(rest);
   fit($('sql'), current.sql, 3);
   $('result').replaceChildren();
-  $('challenge').hidden = !current.task;
-  $('task').textContent = current.task ?? '';
-  fit($('try'), kept.get('try-' + day, ''), 5);
-  $('mine').replaceChildren();
-  $('verdict').textContent = ''; $('verdict').className = '';
-  $('done').hidden = !solved.has(day);
+  levels.forEach((level, k) => {
+    const challenge = current.challenges[k];
+    level.box.hidden = !challenge;
+    piece(level, 'task').textContent = challenge?.task ?? '';
+    fit(piece(level, 'try'), kept.get(level.draft + day, ''), 5);
+    piece(level, 'mine').replaceChildren();
+    piece(level, 'verdict').textContent = ''; piece(level, 'verdict').className = 'verdict';
+    piece(level, 'done').hidden = !level.done.has(day);
+  });
   $('list').close();
   if (!$('card').open) $('card').showModal();
   $('card').scrollTop = 0;
   runExample();
 }
 
-async function check() {
-  if (!duck || !current?.answer) return;
-  const verdict = $('verdict');
-  verdict.className = ''; verdict.textContent = '';
-  kept.set('try-' + day0, $('try').value);
-  const mine = await run(duck, $('try').value, $('mine'));
-  if (!mine) { if (!$('mine').querySelector('.error')) verdict.textContent = 'Write a query that gives the answer.'; return; }
+async function check(level) {
+  const challenge = current?.challenges[levels.indexOf(level)];
+  if (!duck || !challenge) return;
+  const verdict = piece(level, 'verdict'), box = piece(level, 'try'), out = piece(level, 'mine');
+  verdict.className = 'verdict'; verdict.textContent = '';
+  kept.set(level.draft + day0, box.value);
+  const mine = await run(duck, box.value, out);
+  if (!mine) { if (!out.querySelector('.error')) verdict.textContent = 'Write a query that gives the answer.'; return; }
   try {
-    const { query: answer } = await ask(duck, current.answer);
+    const { query: answer } = await ask(duck, challenge.answer);
     const wrong = await compare(duck, mine, answer);
-    verdict.textContent = wrong ?? 'Solved! A star for your sky.';
+    verdict.textContent = wrong ?? level.cheer;
     if (!wrong) {
-      verdict.className = 'yes';
-      solved.add(day0);
-      kept.set('solved', [...solved]);
-      $('done').hidden = false;
+      verdict.className = 'verdict yes';
+      level.done.add(day0);
+      kept.set(level.store, [...level.done]);
+      piece(level, 'done').hidden = false;
       showDoors();
     }
   } catch (error) {
@@ -428,19 +457,23 @@ async function check() {
 // The doors so far, with what is behind them.
 async function list() {
   $('card').close();
-  $('tally').textContent = shown ? `${[...solved].filter(d => d <= shown).length} of ${shown} solved` : '';
+  $('tally').textContent = '';
   $('days').replaceChildren();
   if (!$('list').open) $('list').showModal();
   if (!shown) { const li = document.createElement('li'); li.textContent = 'The first door opens on 1 December.'; $('days').append(li); return; }
   const days = Array.from({ length: shown }, (_, k) => k + 1);
-  const titles = await Promise.all(days.map(d => trick(d).then(t => t.title, () => 'This door is stuck')));
+  const behind = await Promise.all(days.map(d => trick(d).catch(() => ({ title: 'This door is stuck', challenges: [] }))));
+  const within = set => [...set].filter(d => d <= shown).length, more = behind.filter(t => t.challenges[1]).length;
+  $('tally').textContent = `${within(solved)} of ${shown} solved` + (more ? `, ${within(harder)} of ${more} harder` : '');
   $('days').replaceChildren(...days.map((d, k) => {
     const li = document.createElement('li'), row = document.createElement('button');
     const when = document.createElement('span'), name = document.createElement('span');
     when.className = 'when'; when.textContent = `${d} December`;
-    name.className = 'name'; name.textContent = titles[k];
+    name.className = 'name'; name.textContent = behind[k].title;
     row.append(when, name);
-    if (solved.has(d)) { const tag = document.createElement('span'); tag.className = 'tag done'; tag.textContent = 'solved'; row.append(tag); }
+    for (const [set, text, cls] of [[solved, 'solved', 'tag done'], [harder, 'harder', 'tag done gold']]) {
+      if (set.has(d)) { const tag = document.createElement('span'); tag.className = cls; tag.textContent = text; row.append(tag); }
+    }
     row.addEventListener('click', () => open(d));
     li.append(row);
     return li;
@@ -454,13 +487,15 @@ for (const box of [$('card'), $('list')]) {
 $('contents').addEventListener('click', () => list());
 $('run').addEventListener('click', runExample);
 $('reset').addEventListener('click', () => { fit($('sql'), current.sql, 3); runExample(); });
-$('check').addEventListener('click', check);
-$('reveal').addEventListener('click', () => { fit($('try'), current.answer, 5); });
 const withEnter = (box, act) => box.addEventListener('keydown', event => {
   if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) { event.preventDefault(); act(); }
 });
 withEnter($('sql'), runExample);
-withEnter($('try'), check);
+levels.forEach((level, k) => {
+  piece(level, 'check').addEventListener('click', () => check(level));
+  piece(level, 'reveal').addEventListener('click', () => fit(piece(level, 'try'), current.challenges[k].answer, 5));
+  withEnter(piece(level, 'try'), () => check(level));
+});
 
 // ---------------------------------------------------------------- DuckDB
 
@@ -481,8 +516,8 @@ try {
   if ($('card').open) runExample();
 
   // The query is told only what changed: the room there is, the time once a second, and
-  // how many challenges are solved (a star each). The moment within the animation it
-  // takes from DuckDB's own clock.
+  // how many challenges are solved (a star each, a big one for a harder challenge). The
+  // moment within the animation it takes from DuckDB's own clock.
   let space = room(), told = {}, picture = '', frames = 0;
   addEventListener('resize', () => { space = room(); });
   async function tell(name, value) {
@@ -496,6 +531,7 @@ try {
       await tell('cols', space.cols);
       await tell('now', `'${clock()}'`);
       await tell('solved', solved.size);
+      await tell('harder', harder.size);
       const lines = column(await conn.query(sql), 0);
       const next = lines.join('\n');
       if (next !== picture) { picture = next; paint(lines); }       // (most frames change a few cells, some none)

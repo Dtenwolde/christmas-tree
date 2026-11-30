@@ -17,3 +17,14 @@ PIVOT presents
 ON kind
 USING count()
 GROUP BY child;
+
+-- Harder challenge
+--
+-- Who made what for whom? A row for every child, a column for every elf, and in
+-- it the gift that the elf made for the child: NULL where there is none.
+-- (child, Alabaster, Bushy, Pepper)
+
+PIVOT presents
+ON elf
+USING first(gift)
+GROUP BY child;

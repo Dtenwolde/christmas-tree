@@ -15,3 +15,15 @@ SELECT repeat(' ', 8) || '|||';
 
 SELECT tree: repeat(' ', 4 - i) || repeat('A', 2 * i + 1)
 FROM range(5) AS t(i);
+
+-- Harder challenge
+--
+-- A tree with a star and a trunk: a '*', under it seven rows of '^' that are
+-- 1, 3, 5 and so on to 13 wide, and under those a '|'. Every row centred, and no
+-- spaces after its last character.
+
+SELECT tree: repeat(' ', 6) || '*'
+UNION ALL
+SELECT repeat(' ', 6 - i) || repeat('^', 2 * i + 1) FROM range(7) AS t(i)
+UNION ALL
+SELECT repeat(' ', 6) || '|';

@@ -18,3 +18,13 @@ SELECT name,
        name[1]   AS first_letter,
        name[-2:] AS last_two
 FROM reindeer;
+
+-- Harder challenge
+--
+-- A password for every child: the first two letters of their name, the last
+-- letter of their town, and the first three letters of their last wish.
+-- (name, password)
+
+SELECT name,
+       password: name[1:2] || town[-1] || wishes[-1][1:3]
+FROM children;

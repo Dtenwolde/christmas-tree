@@ -18,3 +18,14 @@ SELECT kind,
        gifts: max_by(gift, kg, 2)
 FROM presents
 GROUP BY ALL;
+
+-- Harder challenge
+--
+-- For every elf: the two lightest presents they made, the lightest first, and the
+-- children who get them, in the same order. (elf, gifts, children)
+
+SELECT elf,
+       gifts: min_by(gift, kg, 2),
+       children: min_by(child, kg, 2)
+FROM presents
+GROUP BY ALL;

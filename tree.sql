@@ -20,6 +20,7 @@
 --   now          a timestamp to pretend it is, for the calendar and the countdown
 --                ('2026-12-07 09:00' shows the scene of 7 December)
 --   solved       how many challenges of the calendar were solved: a star in the sky for each
+--   harder       how many of its harder challenges were solved: a bigger star for each
 
 WITH
 opts AS (
@@ -30,7 +31,8 @@ opts AS (
            coalesce(getvariable('now')::TIMESTAMP, localtimestamp)                  AS now,
            -- how many days of the calendar are open: none in November, all after the 24th
            CASE month(now) WHEN 12 THEN least(day(now), 24) WHEN 11 THEN 0 ELSE 24 END AS advent,
-           coalesce(getvariable('solved'), 0)::INT                                  AS solved),
+           least(coalesce(getvariable('solved'), 0)::INT, 24)                       AS solved,
+           least(coalesce(getvariable('harder'), 0)::INT, 24)                       AS harder),
 dims AS (
     SELECT *,
            greatest(0, rows - h - 8)   AS top,     -- rows of sky above the star
@@ -138,17 +140,21 @@ sprites AS (
     FROM dims, range(4) down(y), range(dims.cols) across(x)
     WHERE advent >= 22 AND abs(y - (1.5 + 1.4 * sin(x / 8.0 + t / 4))) < 0.7 + 0.4 * sin(x / 3.0 - t / 2)
     UNION ALL
-    -- A star for every challenge of the calendar that was solved (the page keeps count).
-    -- Each has a cell of its own in the upper sky, clear of the tree, of the moon and of
-    -- where the sleigh flies, and in front of the northern lights: all of them can always
-    -- be seen. The cells are taken in a fixed order, so a new star leaves the others be.
-    SELECT y, x, '+', if(hash(y, x, floor(t * 2)::INT) % 5 = 0, '33', '1;93'), 2
-    FROM (SELECT y, x, t, solved, row_number() OVER (ORDER BY hash(y, x, 11)) AS nth
+    -- A star for every challenge of the calendar that was solved, a bigger one for every
+    -- harder challenge (the page keeps count). Each has a cell of its own in the upper sky,
+    -- clear of the tree, of the moon and of where the sleigh flies, and in front of the
+    -- northern lights: all of them can always be seen. The cells are taken in a fixed
+    -- order, so a new star leaves the others where they are.
+    SELECT y, x, if(nth <= harder, '*', '+'),
+           CASE WHEN nth <= harder THEN if(hash(y, x, floor(t * 3)::INT) % 3 = 0, '1;97', '1;93')
+                WHEN hash(y, x, floor(t * 2)::INT) % 5 = 0 THEN '33'
+                ELSE '1;93' END, 2
+    FROM (SELECT y, x, t, solved, harder, row_number() OVER (ORDER BY hash(y, x, 11)) AS nth
           FROM dims, range(dims.top + dims.h // 2) down(y), range(dims.cols) across(x)
           WHERE (y < top OR abs(x - cx) > y - top + 2)             -- the tree and its star
             AND y NOT IN (top // 3, top // 3 + 1)                  -- where the sleigh flies
             AND NOT (y <= 4 AND x >= cols - 10))                   -- the moon
-    WHERE nth <= least(solved, 24)),
+    WHERE nth <= solved + harder),
 
 -- The snow: every flake falls at a speed of its own, drifts with the wind and sways, and
 -- starts again at the top in another column.

@@ -17,3 +17,14 @@ JOIN (SELECT DISTINCT gift FROM presents) AS catalogue
 SELECT town, cm
 FROM route
 JOIN snowfall NEAREST 1 BY DISTANCE abs(epoch(arrived - measured));
+
+-- Harder challenge
+--
+-- Two measurements are better than one: for every landing, the average of the
+-- two snow depths that were measured nearest to it in time. (town, cm)
+
+SELECT town,
+       cm: avg(cm)
+FROM route
+JOIN snowfall NEAREST 2 BY DISTANCE abs(epoch(arrived - measured))
+GROUP BY ALL;

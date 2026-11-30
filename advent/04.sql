@@ -14,3 +14,13 @@ ORDER BY ALL;
 SELECT nose, name
 FROM reindeer
 ORDER BY ALL;
+
+-- Harder challenge
+--
+-- How many presents of each kind are wrapped, and how many are not? Sorted by
+-- all three columns. (kind, wrapped, presents)
+
+SELECT kind, wrapped, presents: count()
+FROM presents
+GROUP BY ALL
+ORDER BY ALL;
