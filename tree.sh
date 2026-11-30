@@ -10,6 +10,7 @@
 #                       every day of December adds something; ./advent.sh has the day's trick)
 #
 # The tree is as big as the window allows and follows it when it is resized. Ctrl-C ends it.
+# (~/.duckdbrc is not read: what it prints or switches on would land in every frame.)
 
 set -u
 sql="$(cd "$(dirname "$0")" && pwd)/tree.sql"
@@ -43,7 +44,7 @@ while :; do
     if (( rows < 22 || cols < 42 )); then
         echo "The scene needs a window of at least 43 x 23 characters."
     else
-        duckdb -list -noheader -c "$set" -f "$sql" 2>&1
+        duckdb -init /dev/null -list -noheader -c "$set" -f "$sql" 2>&1
     fi | sed "$wipe"
     printf '\033[J'                             # and nothing under it
     frame=$(( frame + 1 ))

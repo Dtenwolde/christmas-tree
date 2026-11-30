@@ -1,6 +1,6 @@
 -- A Christmas scene, drawn by DuckDB: a tree with lights that twinkle, ornaments (two of
 -- them ducks) and presents, falling snow, a snowman who waves, a cabin with a smoking
--- chimney, a sleigh that crosses the sky, and a countdown to Christmas.
+-- chimney, a sleigh that crosses the sky, the northern lights, and a countdown to Christmas.
 --
 -- It is an Advent calendar too: in November there is a bare tree in the snow, from
 -- 1 December every day adds one thing (the `calendar` below), and the star goes on top on
@@ -19,6 +19,7 @@
 --   color        false for plain ASCII, which also fits a result box
 --   now          a timestamp to pretend it is, for the calendar and the countdown
 --                ('2026-12-07 09:00' shows the scene of 7 December)
+--   solved       how many challenges of the calendar were solved: a star in the sky for each
 
 WITH
 opts AS (
@@ -28,7 +29,8 @@ opts AS (
            coalesce(getvariable('color'), true)::BOOL                               AS color,
            coalesce(getvariable('now')::TIMESTAMP, localtimestamp)                  AS now,
            -- how many days of the calendar are open: none in November, all after the 24th
-           CASE month(now) WHEN 12 THEN least(day(now), 24) WHEN 11 THEN 0 ELSE 24 END AS advent),
+           CASE month(now) WHEN 12 THEN least(day(now), 24) WHEN 11 THEN 0 ELSE 24 END AS advent,
+           coalesce(getvariable('solved'), 0)::INT                                  AS solved),
 dims AS (
     SELECT *,
            greatest(0, rows - h - 8)   AS top,     -- rows of sky above the star
@@ -47,11 +49,12 @@ calendar(day, what) AS (VALUES
     (13, 'a third string of lights'),    (14, 'a third present'),            (15, 'a light in the cabin'),
     (16, 'a second duck'),               (17, 'pink baubles'),               (18, 'the big present'),
     (19, 'the last string of lights'),   (20, 'smoke from the chimney'),     (21, 'tinsel'),
-    (22, 'the moon'),                    (23, 'a sleigh in the sky'),        (24, 'the star')),
+    (22, 'the northern lights'),         (23, 'a sleigh in the sky'),        (24, 'the star')),
 
 -- Everything that is not the tree or the snow: where it is measured from, what it is (for
 -- the few that move), the day of the calendar it arrives, rows down, columns right, the
--- text, and its colour.
+-- text, and its colour. Each also has a depth: 0 is in front of the tree, 1 behind it,
+-- 2 behind that, far up in the sky.
 sprites AS (
     SELECT CASE origin WHEN 'top' THEN top WHEN 'mid' THEN top + h // 2 ELSE base END + dy   AS y,
            CASE origin WHEN 'man' THEN cx + man WHEN 'cabin' THEN cabin ELSE cx END + dx      AS x,
@@ -62,7 +65,7 @@ sprites AS (
                 WHEN part = 'fire' AND advent < 15 THEN '90'                                  -- nobody home yet
                 WHEN part = 'fire' AND hash(floor(t * 8)::INT) % 4 = 0 THEN '33'              -- the fire flickers
                 ELSE ink END                                                                  AS ink,
-           false                                                                              AS behind
+           0                                                                                  AS depth
     FROM dims, (VALUES
         ('top',   'star', 24,  0,  -1, '\|/',           '1;93'),          -- the thingy at the top
         ('top',   'star', 24,  1,  -2, '--*--',         '1;93'),
@@ -106,7 +109,7 @@ sprites AS (
     WHERE day <= advent AND (origin <> 'cabin' OR cabin >= 0)
     UNION ALL
     -- The sleigh crosses the sky, twelve columns a second, and is then away for a while.
-    SELECT top // 3 + dy, floor(t % (cols / 12.0 + 14) * 12)::INT - 24 + dx, art, ink, true
+    SELECT top // 3 + dy, floor(t % (cols / 12.0 + 14) * 12)::INT - 24 + dx, art, ink, 1
     FROM dims, (VALUES
         (0,  4, '_',      '1;91'),
         (0,  5, 'o',      '1;97'),
@@ -120,16 +123,25 @@ sprites AS (
         (1, 21, '*',      '1;91')) AS v(dy, dx, art, ink)
     WHERE advent >= 23
     UNION ALL
-    -- The moon, in a corner of the sky.
-    SELECT 1 + dy, cols - 8 + dx, art, '38;5;229', true
+    -- The moon, in a corner of the sky. It was there before anything else.
+    SELECT 1 + dy, cols - 8 + dx, art, '38;5;229', 1
     FROM dims, (VALUES (0, 1, '.-.'), (1, 0, '( ('), (2, 1, '`-''')) AS v(dy, dx, art)
-    WHERE advent >= 22
     UNION ALL
     -- Smoke from the chimney: puffs three rows apart that rise, drift and thin out.
     SELECT base - 4 - k, cabin + 6 + round(sin(t * 1.3 + k) * k / 3.0)::INT,
-           ['(', ')', '~', '~', '.', '.'][k + 1], '37', true
+           ['(', ')', '~', '~', '.', '.'][k + 1], '37', 1
     FROM dims, range(6) puffs(k)
-    WHERE advent >= 20 AND cabin >= 0 AND (k - floor(t * 2.5)::INT) % 3 = 0),
+    WHERE advent >= 20 AND cabin >= 0 AND (k - floor(t * 2.5)::INT) % 3 = 0
+    UNION ALL
+    -- The northern lights: a band of colour that sways along the top of the sky.
+    SELECT y, x, '~', ['92', '96', '94', '95'][1 + (x + floor(t * 3)::INT) // 12 % 4], 2
+    FROM dims, range(4) down(y), range(dims.cols) across(x)
+    WHERE advent >= 22 AND abs(y - (1.5 + 1.4 * sin(x / 8.0 + t / 4))) < 0.7 + 0.4 * sin(x / 3.0 - t / 2)
+    UNION ALL
+    -- A star for every challenge of the calendar that was solved (the page keeps count).
+    SELECT (hash(k, 11) % (top + h // 2))::INT, (hash(k, 12) % cols)::INT, '+',
+           if(hash(k, floor(t * 2)::INT) % 5 = 0, '33', '1;93'), 2
+    FROM dims, range(least(solved, 24)) stars(k)),
 
 -- The snow: every flake falls at a speed of its own, drifts with the wind and sways, and
 -- starts again at the top in another column.
@@ -160,7 +172,7 @@ cells AS (
 -- days); and tinsel runs between the two.
 kinds AS (
     SELECT c.*, s.ink AS sprite_ink, substr(s.art, c.x - s.x + 1, 1) AS sprite_ch,
-           CASE WHEN s.art IS NOT NULL AND NOT s.behind         THEN 'sprite'
+           CASE WHEN s.depth = 0                                THEN 'sprite'
                 WHEN c.y = base + 3                             THEN 'ground'
                 WHEN i BETWEEN 0 AND h - 1 AND d = i + 1        THEN 'edge'
                 WHEN i BETWEEN 0 AND h - 1 AND d <= i           THEN
@@ -169,7 +181,7 @@ kinds AS (
                           WHEN 4 THEN if(hash(sx, i) % 3 = 0 AND advent >= [7, 2, 11, 17][1 + (hash(sx, i, 2) % 4)::INT], 'ornament', 'needle')
                           WHEN 2 THEN if(advent >= 21, 'tinsel', 'needle')
                           ELSE 'needle' END
-                WHEN s.behind AND sprite_ch <> ' '              THEN 'sprite'
+                WHEN s.depth > 0 AND sprite_ch <> ' '           THEN 'sprite'
                 WHEN c.y >= base AND d <= h                     THEN 'air'
                 WHEN f.near                                     THEN 'flake'
                 WHEN NOT f.near                                 THEN 'speck'
@@ -177,8 +189,8 @@ kinds AS (
     FROM cells c
     LEFT JOIN flakes f ON f.y = c.y AND f.x = c.x
     LEFT JOIN sprites s ON s.y = c.y AND c.x BETWEEN s.x AND s.x + length(s.art) - 1
-    -- where two things are in one cell: what is in front, and of that what is not a gap
-    QUALIFY row_number() OVER (PARTITION BY c.y, c.x ORDER BY s.behind, substr(s.art, c.x - s.x + 1, 1) = ' ') = 1),
+    -- where two things are in one cell: what is nearest, and of that what is not a gap
+    QUALIFY row_number() OVER (PARTITION BY c.y, c.x ORDER BY s.depth, substr(s.art, c.x - s.x + 1, 1) = ' ') = 1),
 
 drawn AS (
     SELECT y, x,
@@ -214,15 +226,29 @@ clock AS (
     FROM (SELECT now, today, make_date(year(today) + (today > make_date(year(today), 12, 25))::INT, 12, 25) AS xmas
           FROM (SELECT now, now::DATE AS today FROM opts))),
 greeting AS (
-    SELECT CASE WHEN month(today) = 12 AND day(today) = 25 THEN 'Merry Christmas!'
+    SELECT CASE WHEN month(today) = 12 AND day(today) = 25 THEN 'Merry Christmas from DuckDB!'
                 ELSE printf('%d %s %02d:%02d:%02d until Christmas', s // 86400, if(s // 86400 = 1, 'day', 'days'),
                             s % 86400 // 3600, s % 3600 // 60, s % 60) END AS msg
     FROM clock),
 today AS (
     SELECT CASE WHEN month(now) = 11 THEN 'Advent begins on 1 December'
+                -- on Christmas Eve the line takes turns with a wish
+                WHEN month(now) = 12 AND day(now) = 24 AND floor(t / 4)::INT % 2 = 1 THEN 'Merry Christmas from DuckDB!'
                 WHEN month(now) = 12 AND day(now) <= 24 THEN (SELECT day(now) || ' December: ' || what FROM calendar WHERE day = advent)
                 ELSE '' END AS note
-    FROM dims)
+    FROM dims),
+-- Both lines, each in its colour. A wish is written in Christmas colours that run through
+-- its letters.
+under AS (
+    SELECT y, words,
+           CASE WHEN NOT color THEN words
+                WHEN words LIKE 'Merry Christmas%' THEN
+                     array_to_string([chr(27) || '[1;' || [91, 92, 93, 97][1 + (k + floor(t * 4)::INT) % 4] || 'm' || words[k] || chr(27) || '[0m'
+                                      FOR k IN range(1, length(words) + 1)], '')
+                ELSE chr(27) || '[' || ink || 'm' || words || chr(27) || '[0m' END AS painted
+    FROM dims, (SELECT base + 4 AS y, note AS words, '1;93' AS ink FROM dims, today
+                UNION ALL
+                SELECT base + 5, msg, '1;97' FROM dims, greeting))
 
 SELECT line AS "Merry Christmas!"
 FROM (SELECT y, rtrim(string_agg(if(color AND ch <> ' ', chr(27) || '[' || ink || 'm' || ch || chr(27) || '[0m', ch),
@@ -230,9 +256,6 @@ FROM (SELECT y, rtrim(string_agg(if(color AND ch <> ' ', chr(27) || '[' || ink |
       FROM drawn, dims
       GROUP BY y
       UNION ALL
-      SELECT base + 4, if(note = '', '', repeat(' ', greatest(0, (cols - length(note)) // 2)) || if(color, chr(27) || '[1;93m' || note || chr(27) || '[0m', note))
-      FROM dims, today
-      UNION ALL
-      SELECT base + 5, repeat(' ', greatest(0, (cols - length(msg)) // 2)) || if(color, chr(27) || '[1;97m' || msg || chr(27) || '[0m', msg)
-      FROM dims, greeting)
+      SELECT y, if(words = '', '', repeat(' ', greatest(0, (cols - length(words)) // 2)) || painted)
+      FROM under, dims)
 ORDER BY y;

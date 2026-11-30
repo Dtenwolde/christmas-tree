@@ -7,3 +7,11 @@ SELECT day: d::DATE,
        weekday: dayname(d),
        sleeps_left: DATE '2026-12-25' - d::DATE
 FROM generate_series(DATE '2026-12-01', DATE '2026-12-24', INTERVAL 1 DAY) AS t(d);
+
+-- Challenge
+--
+-- The four Sundays of Advent 2026: every seventh day from 29 November to
+-- 20 December. (one column)
+
+SELECT sunday: d::DATE
+FROM generate_series(DATE '2026-11-29', DATE '2026-12-20', INTERVAL 7 DAY) AS t(d);

@@ -9,3 +9,13 @@ SELECT wish: unnest(wishes),
 FROM children
 GROUP BY unnest(wishes)
 ORDER BY children DESC, wish;
+
+-- Challenge
+--
+-- Which words are there in the names of the presents, and how often does each
+-- occur? (word, times) A name is cut into its words with split(gift, ' ').
+
+SELECT word: unnest(split(gift, ' ')),
+       times: count()
+FROM presents
+GROUP BY unnest(split(gift, ' '));

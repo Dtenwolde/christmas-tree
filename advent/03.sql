@@ -1,7 +1,17 @@
--- SELECT * REPLACE
+-- GROUP BY ALL
 --
--- Every column, one of them changed: REPLACE puts an expression in its place, under
--- the same name. Here the speed in miles per hour.
+-- Group by every column that is not aggregated, without naming any of them a second
+-- time. And count() needs no star.
 
-SELECT * REPLACE ((speed / 1.609)::INT AS speed)
-FROM reindeer;
+SELECT kind, wrapped, count() AS presents, sum(kg) AS kg
+FROM presents
+GROUP BY ALL;
+
+-- Challenge
+--
+-- How many presents did each elf make, and how many kilograms is that together?
+-- (elf, presents, kg)
+
+SELECT elf, count() AS presents, sum(kg) AS kg
+FROM presents
+GROUP BY ALL;

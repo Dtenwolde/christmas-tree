@@ -6,3 +6,12 @@
 SELECT name, nose,
        job: SWITCH(nose, MAP {'red': 'lights the way', 'pink': 'carries the cards'}, 'pulls')
 FROM reindeer;
+
+-- Challenge
+--
+-- Every present goes on a shelf: toys on 'A', books on 'B', everything else on 'C'.
+-- (gift, shelf)
+
+SELECT gift,
+       shelf: SWITCH(kind, MAP {'toy': 'A', 'book': 'B'}, 'C')
+FROM presents;

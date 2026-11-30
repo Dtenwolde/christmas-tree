@@ -4,3 +4,9 @@
 -- the whole query. Meet the reindeer.
 
 FROM reindeer;
+
+-- Challenge
+--
+-- Show the whole table of presents, without writing SELECT.
+
+FROM presents;

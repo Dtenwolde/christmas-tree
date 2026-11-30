@@ -10,3 +10,14 @@ SELECT child, gift, kg
 FROM presents
 WHERE kg > $heavy
 ORDER BY kg DESC;
+
+-- Challenge
+--
+-- Keep Rudolph's speed in a variable, then list the reindeer that are faster than
+-- he is. (name, speed)
+
+SET VARIABLE rudolph = (SELECT speed FROM reindeer WHERE name = 'Rudolph');
+
+SELECT name, speed
+FROM reindeer
+WHERE speed > $rudolph;

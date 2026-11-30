@@ -9,3 +9,12 @@ SELECT name,
        name[-3:]     AS last_three,
        wishes[1:2]   AS two_wishes
 FROM children;
+
+-- Challenge
+--
+-- Every reindeer's name, its first letter, and its last two letters.
+
+SELECT name,
+       name[1]   AS first_letter,
+       name[-2:] AS last_two
+FROM reindeer;

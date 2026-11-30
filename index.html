@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>A Christmas tree, drawn by DuckDB</title>
-<meta name="description" content="A Christmas scene that is the result of one SQL query, run by DuckDB in your browser, and an Advent calendar: every day something is added to it, and a door opens on a DuckDB trick.">
+<meta name="description" content="A Christmas scene that is the result of one SQL query, run by DuckDB in your browser, and an Advent calendar: every day something is added to it, and a door opens on a DuckDB trick with a challenge to try.">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🎄</text></svg>">
 <style>
   :root { --mono: ui-monospace, "SF Mono", Menlo, Consolas, "DejaVu Sans Mono", "Liberation Mono", monospace; }
@@ -17,24 +17,29 @@
   footer { font: 12px/1.5 system-ui, sans-serif; text-align: center; color: #6b7389; padding: 0.4em 1em 0.6em; }
   a { color: #8f9bb8; }
 
-  /* The calendar: a door for every day. */
+  /* The calendar: a door for every day, and the list of them. */
   nav { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px; padding: 8px 8px 0; }
-  .door { width: 27px; height: 27px; padding: 0; font: 12px var(--mono); color: #aeb8d0; background: #141c33;
+  .door { min-width: 27px; height: 27px; padding: 0; font: 12px var(--mono); color: #aeb8d0; background: #141c33;
           border: 1px solid #2c3656; border-radius: 4px; cursor: pointer; }
   .door:hover:not(:disabled) { border-color: #8f9bb8; color: #fff; }
   .door:disabled { opacity: 0.3; cursor: default; }
+  .door.solved { color: #5fd75f; border-color: #2f7d3a; }
   .door.today { color: #ffd75f; border-color: #ffd75f; animation: glow 2.4s ease-in-out infinite; }
+  .door.list { padding: 0 9px; font-family: system-ui, sans-serif; }
   @keyframes glow { 50% { box-shadow: 0 0 10px #ffd75f99; } }
 
   /* What is behind a door. */
-  dialog { width: min(760px, 94vw); max-height: 90vh; box-sizing: border-box; overflow: auto; padding: 18px 20px;
+  dialog { width: min(760px, 94vw); max-height: 92vh; box-sizing: border-box; overflow: auto; padding: 18px 20px;
            color: #c8ccd4; background: #10182f; border: 1px solid #2c3656; border-radius: 10px;
            font: 15px/1.5 system-ui, sans-serif; }
   dialog::backdrop { background: #05081299; }
   dialog header { display: flex; align-items: baseline; gap: 0.7em; }
   dialog h2 { flex: 1; margin: 0; font-size: 20px; color: #fff; }
-  #when { color: #ffd75f; font: 13px var(--mono); white-space: nowrap; }
-  .new { color: #0b1020; background: #ffd75f; border-radius: 3px; padding: 0 0.4em; font-size: 12px; font-weight: 600; white-space: nowrap; }
+  dialog h3 { margin: 1.3em 0 0; padding-top: 0.9em; border-top: 1px solid #2c3656; font-size: 16px; color: #fff; }
+  .when { color: #ffd75f; font: 13px var(--mono); white-space: nowrap; }
+  .tag { border-radius: 3px; padding: 0 0.4em; font-size: 12px; font-weight: 600; white-space: nowrap; }
+  .new { color: #0b1020; background: #ffd75f; }
+  .done { color: #0b1020; background: #5fd75f; margin-left: 0.5em; }
   dialog p { margin: 0.6em 0 0.9em; }
   textarea { display: block; width: 100%; box-sizing: border-box; resize: vertical; padding: 10px 12px; font: 13px/1.45 var(--mono);
              color: #e6e9f0; background: #0b1020; border: 1px solid #2c3656; border-radius: 6px; tab-size: 4; }
@@ -43,42 +48,79 @@
   button.do { font: 13px system-ui, sans-serif; padding: 5px 14px; color: #c8ccd4; background: #1a2440; border: 1px solid #2c3656;
               border-radius: 6px; cursor: pointer; }
   button.do:hover { border-color: #8f9bb8; }
-  #run { color: #0b1020; background: #ffd75f; border-color: #ffd75f; font-weight: 600; }
-  #close { border: 0; background: none; color: #8f9bb8; font-size: 18px; cursor: pointer; padding: 0 2px; }
-  #result { overflow: auto; max-height: 46vh; }
-  #result table { border-collapse: collapse; font: 13px/1.4 var(--mono); white-space: pre; }
-  #result th, #result td { padding: 3px 12px; border: 1px solid #2c3656; text-align: left; }
-  #result th { color: #fff; font-weight: 600; text-align: center; }
-  #result th small { display: block; color: #6b7389; font-weight: normal; }
-  #result .n { text-align: right; }
-  #result .null { color: #566079; }
-  #result .note { font-size: 12px; color: #6b7389; margin-top: 6px; }
-  #result .error { color: #ff7a70; font: 13px/1.45 var(--mono); white-space: pre-wrap; }
+  button.go { color: #0b1020; background: #ffd75f; border-color: #ffd75f; font-weight: 600; }
+  button.plain { border: 0; background: none; color: #8f9bb8; font: 13px system-ui, sans-serif; cursor: pointer; padding: 0 2px; }
+  button.plain:hover { color: #fff; }
+  .x { font-size: 18px !important; }
+  #verdict { font-size: 14px; color: #c8ccd4; }
+  #verdict.yes { color: #5fd75f; font-weight: 600; }
+  .result { overflow: auto; max-height: 40vh; }
+  .result table { border-collapse: collapse; font: 13px/1.4 var(--mono); white-space: pre; }
+  .result th, .result td { padding: 3px 12px; border: 1px solid #2c3656; text-align: left; }
+  .result th { color: #fff; font-weight: 600; text-align: center; }
+  .result th small { display: block; color: #6b7389; font-weight: normal; }
+  .result .n { text-align: right; }
+  .result .null { color: #566079; }
+  .result .note { font-size: 12px; color: #6b7389; margin-top: 6px; }
+  .result .error { color: #ff7a70; font: 13px/1.45 var(--mono); white-space: pre-wrap; }
+
+  /* The list of doors. */
+  #days { list-style: none; margin: 0.8em 0 0; padding: 0; }
+  #days button { display: flex; gap: 1em; align-items: baseline; width: 100%; padding: 7px 8px; text-align: left; cursor: pointer;
+                 color: #c8ccd4; background: none; border: 0; border-top: 1px solid #1f2945; font: 15px system-ui, sans-serif; }
+  #days button:hover { background: #17203b; color: #fff; }
+  #days .when { width: 7.5em; }
+  #days .name { flex: 1; }
 </style>
 </head>
 <body>
 <main><pre id="tree">Fetching DuckDB&hellip;</pre></main>
 <pre id="probe" aria-hidden="true"></pre>
 <nav id="doors" aria-label="Advent calendar"></nav>
-<footer>One SQL query, run again for every frame by <span id="engine">DuckDB</span> in your browser. <a href="tree.sql">Read the query</a>. Every day of Advent adds something to the scene and opens a door on a DuckDB trick.</footer>
+<footer>One SQL query, run again for every frame by <span id="engine">DuckDB</span> in your browser. <a href="tree.sql">Read the query</a>. Every day of Advent adds something to the scene and opens a door on a DuckDB trick, with a challenge to try.</footer>
 
 <dialog id="card" aria-labelledby="title">
-  <header><span id="when"></span><h2 id="title"></h2><button id="close" aria-label="Close">&#x2715;</button></header>
+  <header>
+    <span id="when" class="when"></span><h2 id="title"></h2>
+    <button id="contents" class="plain">All doors</button>
+    <button class="plain x close" aria-label="Close">&#x2715;</button>
+  </header>
   <p id="about"></p>
-  <textarea id="sql" wrap="off" spellcheck="false" autocapitalize="off" autocomplete="off" aria-label="The query"></textarea>
+  <textarea id="sql" wrap="off" spellcheck="false" autocapitalize="off" autocomplete="off" aria-label="The example"></textarea>
   <div class="bar">
-    <button id="run" class="do">Run</button>
+    <button id="run" class="do go">Run</button>
     <button id="reset" class="do">Reset</button>
     <span>Change it and run it again (&#8984; or Ctrl + Enter). Tables: reindeer, children, presents, route, snowfall.</span>
   </div>
-  <div id="result"></div>
+  <div id="result" class="result"></div>
+
+  <section id="challenge">
+    <h3>Challenge<span id="done" class="tag done" hidden>solved</span></h3>
+    <p id="task"></p>
+    <textarea id="try" wrap="off" rows="5" spellcheck="false" autocapitalize="off" autocomplete="off" aria-label="Your answer" placeholder="Your query"></textarea>
+    <div class="bar">
+      <button id="check" class="do go">Check</button>
+      <button id="reveal" class="do">Show an answer</button>
+      <span id="verdict" role="status"></span>
+    </div>
+    <div id="mine" class="result"></div>
+  </section>
+</dialog>
+
+<dialog id="list" aria-labelledby="list-title">
+  <header>
+    <h2 id="list-title">The doors so far</h2>
+    <span id="tally" class="when"></span>
+    <button class="plain x close" aria-label="Close">&#x2715;</button>
+  </header>
+  <ol id="days"></ol>
 </dialog>
 
 <script type="module">
 // The picture is the result of tree.sql, the same query that the terminal version (tree.sh)
 // runs: it draws the moment it is asked. Here DuckDB-Wasm runs it, in this page, many
 // times a second, and its ANSI colours become spans. The doors under it are the files of
-// advent/: a trick a day, run by the same DuckDB.
+// advent/: a trick a day with a challenge, run and checked by the same DuckDB.
 import * as duckdb from 'https://cdn.jsdelivr.net/npm/@duckdb/duckdb-wasm@1.33.1-dev124.0/+esm';
 
 const $ = id => document.getElementById(id);
@@ -101,6 +143,13 @@ function clock() {                                  // the visitor's own time, f
   const d = date();
   return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())} ${two(d.getHours())}:${two(d.getMinutes())}:${two(d.getSeconds())}`;
 }
+
+// What this browser remembers: the challenges that were solved, and what was last tried.
+const kept = {
+  get(key, otherwise) { try { return JSON.parse(localStorage.getItem('advent-' + key)) ?? otherwise; } catch { return otherwise; } },
+  set(key, value) { try { localStorage.setItem('advent-' + key, JSON.stringify(value)); } catch { /* a browser that keeps nothing */ } },
+};
+const solved = new Set(kept.get('solved', []));
 
 // ---------------------------------------------------------------- the picture
 
@@ -174,18 +223,44 @@ for (let day = 1; day <= 24; day++) {
   $('doors').append(door);
   doors.push(door);
 }
-let shown;                                          // how many doors are open, as the page last showed it
+const all = document.createElement('button');
+all.className = 'door list';
+all.textContent = 'All doors';
+all.addEventListener('click', () => list());
+$('doors').append(all);
+
+let shown = 0, state;                               // how many doors are open, and what the doors last showed
 function showDoors() {
-  const d = date(), n = opened(d);
-  if (n === shown) return;
-  shown = n;
+  const d = date(), n = opened(d), now = n + ':' + [...solved].join();
+  if (now === state) return;
+  state = now; shown = n;
   doors.forEach((door, k) => {
     door.disabled = k + 1 > n;
     door.classList.toggle('today', k + 1 === n && d.getMonth() === 11 && d.getDate() <= 24);
-    door.title = k + 1 > n ? `Opens on ${k + 1} December` : `${k + 1} December`;
+    door.classList.toggle('solved', solved.has(k + 1));
+    door.title = k + 1 > n ? `Opens on ${k + 1} December` : `${k + 1} December` + (solved.has(k + 1) ? ': solved' : '');
   });
 }
 showDoors();
+
+// A trick is a file of SQL: a comment with its title and what it is about, the example,
+// then a comment that starts with "Challenge" and says what to find, and an answer to it.
+const tricks = new Map();
+async function trick(day) {
+  if (!tricks.has(day)) {
+    const response = await fetch(`advent/${two(day)}.sql`);
+    if (!response.ok) throw new Error(`advent/${two(day)}.sql: ${response.status}`);
+    const part = text => {
+      const lines = text.trim().split('\n'), comment = [];
+      while (lines.length && lines[0].startsWith('--')) comment.push(lines.shift().replace(/^-- ?/, ''));
+      return { head: comment[0], words: comment.slice(1).join(' ').trim(), sql: lines.join('\n').trim() };
+    };
+    const [first, second] = (await response.text()).split(/^(?=-- Challenge\s*$)/m);
+    const example = part(first), challenge = second ? part(second) : null;
+    tricks.set(day, { title: example.head, about: example.words, sql: example.sql, task: challenge?.words, answer: challenge?.sql });
+  }
+  return tricks.get(day);
+}
 
 // The statements of a text, cut at the semicolons that are not inside a string or a comment.
 function statements(sql) {
@@ -209,107 +284,183 @@ function statements(sql) {
 
 const column = (result, k) => [...result.getChildAt(k)];
 const reason = error => String(error?.message ?? error).replace(/^Error: /, '');
+const say = (out, text, cls) => { const p = document.createElement('div'); p.className = cls; p.textContent = text; out.append(p); };
+const inFrom = query => `SELECT * FROM (\n${query}\n)`;
 
-// Runs what is in the box and shows the result of its last statement, as DuckDB writes it:
-// the values are cast to text by DuckDB itself, and the types are its own names for them.
-async function run(conn) {
-  const out = $('result');
-  out.replaceChildren();
-  const say = (text, cls) => { const p = document.createElement('div'); p.className = cls; p.textContent = text; out.append(p); };
-  const all = statements($('sql').value);
-  if (!all.length) return;
-  const last = all.pop();
-  try {
-    for (const s of all) await conn.query(s);
-    let names, types, rows;
-    const table = async query => {
-      const about = await conn.query(`DESCRIBE SELECT * FROM (\n${query}\n)`);
-      const text = await conn.query(`SELECT COLUMNS(*)::VARCHAR FROM (\n${query}\n) LIMIT 201`);
-      names = column(about, 0); types = column(about, 1);
-      rows = names.map((_, k) => column(text, k));
-    };
-    try { await table(last); }
-    catch {
-      // Not a query that can stand in a FROM: a statement such as SET or CREATE (it is
-      // run as it is), or only an expression (which DuckDB's shell would take, as here).
-      try {
-        const result = await conn.query(last);
-        names = result.schema.fields.map(f => f.name); types = names.map(() => '');
-        rows = names.map((_, k) => column(result, k).map(v => v === null ? null : String(v)));
-        if (names.length === 1 && (names[0] === 'Success' || names[0] === 'Count') && rows[0].length <= 1) { say('Done.', 'note'); return; }
-      } catch (error) {
-        try { await table(`SELECT ${last}`); } catch { throw error; }
-      }
-    }
-    const grid = document.createElement('table'), head = grid.insertRow();
-    names.forEach((name, k) => {
-      const th = document.createElement('th'), type = document.createElement('small');
-      type.textContent = types[k].toLowerCase();
-      th.append(name, type);
-      head.append(th);
+// What a text asks for. Its statements are run but the last, which comes back as a query
+// that can stand in a FROM: itself, or with a SELECT before it when it is only an
+// expression (DuckDB's shell takes those too). A last statement that gives no table (a
+// SET, a CREATE) is run as well, and what it said comes back instead.
+async function ask(conn, text) {
+  const parts = statements(text);
+  if (!parts.length) return {};
+  const last = parts.pop();
+  for (const s of parts) await conn.query(s);
+  try { await conn.query('DESCRIBE ' + inFrom(last)); return { query: last }; } catch { /* not a query as it stands */ }
+  try { return { said: await conn.query(last) }; }
+  catch (error) {
+    try { await conn.query('DESCRIBE ' + inFrom('SELECT ' + last)); return { query: 'SELECT ' + last }; } catch { throw error; }
+  }
+}
+
+// A result as DuckDB writes it: the values are cast to text by DuckDB itself, and the
+// types are its own names for them.
+async function table(conn, query) {
+  const about = await conn.query('DESCRIBE ' + inFrom(query));
+  const text = await conn.query(`SELECT COLUMNS(*)::VARCHAR FROM (\n${query}\n) LIMIT 201`);
+  const names = column(about, 0);
+  return { names, types: column(about, 1), rows: names.map((_, k) => column(text, k)) };
+}
+function show(out, { names, types, rows }) {
+  const grid = document.createElement('table'), head = grid.insertRow();
+  names.forEach((name, k) => {
+    const th = document.createElement('th'), type = document.createElement('small');
+    type.textContent = types[k].toLowerCase();
+    th.append(name, type);
+    head.append(th);
+  });
+  const numeric = types.map(t => /^(U?(TINY|SMALL|BIG|HUGE)?INT|INTEGER|DOUBLE|FLOAT|DECIMAL)/.test(t));
+  const count = rows.length ? Math.min(rows[0].length, 200) : 0;
+  for (let r = 0; r < count; r++) {
+    const tr = grid.insertRow();
+    names.forEach((_, k) => {
+      const td = tr.insertCell(), v = rows[k][r];
+      td.textContent = v === null ? 'NULL' : v;
+      td.className = v === null ? 'null' : numeric[k] ? 'n' : '';
     });
-    const numeric = types.map(t => /^(U?(TINY|SMALL|BIG|HUGE)?INT|INTEGER|DOUBLE|FLOAT|DECIMAL)/.test(t));
-    const count = rows.length ? Math.min(rows[0].length, 200) : 0;
-    for (let r = 0; r < count; r++) {
-      const tr = grid.insertRow();
-      names.forEach((_, k) => {
-        const td = tr.insertCell(), v = rows[k][r];
-        td.textContent = v === null ? 'NULL' : v;
-        td.className = v === null ? 'null' : numeric[k] ? 'n' : '';
-      });
+  }
+  out.append(grid);
+  say(out, rows.length && rows[0].length > 200 ? 'More than 200 rows: the first 200.' : `${count} ${count === 1 ? 'row' : 'rows'}`, 'note');
+}
+
+// Runs a box and shows what it gives. The query it ended with comes back, if it was one.
+async function run(conn, text, out) {
+  out.replaceChildren();
+  try {
+    const { query, said } = await ask(conn, text);
+    if (query) show(out, await table(conn, query));
+    else if (said) {
+      const names = said.schema.fields.map(f => f.name);
+      if (names.length === 1 && ['Success', 'Count'].includes(names[0])) say(out, 'Done.', 'note');
+      else show(out, { names, types: names.map(() => ''), rows: names.map((_, k) => column(said, k).map(v => v === null ? null : String(v))) });
     }
-    out.append(grid);
-    say(rows.length && rows[0].length > 200 ? 'More than 200 rows: the first 200.' : `${count} ${count === 1 ? 'row' : 'rows'}`, 'note');
+    return query;
   } catch (error) {
-    say(reason(error), 'error');
+    say(out, reason(error), 'error');
   }
 }
 
-// A trick is a file of SQL: a comment with its title and what it is about, then the example.
-const tricks = new Map();
-async function trick(day) {
-  if (!tricks.has(day)) {
-    const response = await fetch(`advent/${two(day)}.sql`);
-    if (!response.ok) throw new Error(`advent/${two(day)}.sql: ${response.status}`);
-    const lines = (await response.text()).split('\n');
-    const comment = [];
-    while (lines.length && lines[0].startsWith('--')) comment.push(lines.shift().replace(/^-- ?/, ''));
-    tricks.set(day, { title: comment[0], about: comment.slice(1).join(' ').trim(), sql: lines.join('\n').trim() });
-  }
-  return tricks.get(day);
+// Whether two queries give the same rows: DuckDB compares them, so 51 and 51.0 are the
+// same and the names of the columns do not matter. In order, when the answer asks for one.
+const one = async (conn, sql) => Number(column(await conn.query(sql), 0)[0]);
+const outside = sql => { let before; do { before = sql; sql = sql.replace(/\([^()]*\)/g, ''); } while (sql !== before); return sql; };
+async function compare(conn, mine, answer) {
+  const width = async q => (await conn.query('DESCRIBE ' + inFrom(q))).numRows;
+  const [a, b] = [await width(mine), await width(answer)];
+  if (a !== b) return `Not yet: the answer has ${b} ${b === 1 ? 'column' : 'columns'}, yours has ${a}.`;
+  const [m, n] = [await one(conn, `SELECT count(*) FROM (\n${mine}\n)`), await one(conn, `SELECT count(*) FROM (\n${answer}\n)`)];
+  if (m !== n) return `Not yet: the answer has ${n} ${n === 1 ? 'row' : 'rows'}, yours has ${m}.`;
+  const apart = (x, y) => one(conn, `SELECT count(*) FROM ((${x} EXCEPT ALL ${y}) UNION ALL (${y} EXCEPT ALL ${x}))`);
+  const numbered = q => `SELECT row_number() OVER () AS "#", * FROM (\n${q}\n)`;
+  let differ;
+  try { differ = await apart(inFrom(mine), inFrom(answer)); }
+  catch (error) { return 'Not yet: your columns hold other kinds of values than the answer. ' + reason(error).split('\n')[0]; }
+  if (differ) return `Not yet: ${Math.ceil(differ / 2)} of your ${m} rows ${Math.ceil(differ / 2) === 1 ? 'is' : 'are'} not in the answer.`;
+  if (/\border\s+by\b/i.test(outside(answer)) && await apart(numbered(mine), numbered(answer))) return 'Nearly: the right rows, but not in the order that was asked for.';
+  return null;
 }
 
-let ask = () => {};                                 // runs the box, once there is a DuckDB to run it
-let current;
+// ---------------------------------------------------------------- a door, open
+
+let duck = null;                                    // the connection, once there is a DuckDB
+let current, day0;
+const runExample = () => duck && run(duck, $('sql').value, $('result'));
+function fit(box, sql, least) { box.value = sql; box.rows = Math.max(least, Math.min(16, sql.split('\n').length + 1)); }
+
 async function open(day) {
   if (day > shown) return;
-  try {
-    current = await trick(day);
-  } catch (error) {
-    current = { title: 'This door is stuck', about: reason(error), sql: '' };
-  }
+  try { current = await trick(day); }
+  catch (error) { current = { title: 'This door is stuck', about: reason(error), sql: '' }; }
+  day0 = day;
   $('when').textContent = `${day} December`;
   $('title').textContent = current.title;
   const [, fresh, rest] = current.about.match(/^(New in .*?\d\.\d(?: shell)?\.)\s+(.*)$/) ?? [null, null, current.about];
   $('about').replaceChildren();
-  if (fresh) { const tag = document.createElement('span'); tag.className = 'new'; tag.textContent = fresh.replace(/\.$/, ''); $('about').append(tag, ' '); }
+  if (fresh) { const tag = document.createElement('span'); tag.className = 'tag new'; tag.textContent = fresh.replace(/\.$/, ''); $('about').append(tag, ' '); }
   $('about').append(rest);
-  put(current.sql);
-  if (!$('card').open) $('card').showModal();
-  ask();
-}
-function put(sql) {
-  $('sql').value = sql;
-  $('sql').rows = Math.max(3, Math.min(16, sql.split('\n').length + 1));
+  fit($('sql'), current.sql, 3);
   $('result').replaceChildren();
+  $('challenge').hidden = !current.task;
+  $('task').textContent = current.task ?? '';
+  fit($('try'), kept.get('try-' + day, ''), 5);
+  $('mine').replaceChildren();
+  $('verdict').textContent = ''; $('verdict').className = '';
+  $('done').hidden = !solved.has(day);
+  $('list').close();
+  if (!$('card').open) $('card').showModal();
+  $('card').scrollTop = 0;
+  runExample();
 }
-$('close').addEventListener('click', () => $('card').close());
-$('card').addEventListener('click', event => { if (event.target === $('card')) $('card').close(); });   // a click beside it
-$('reset').addEventListener('click', () => { put(current.sql); ask(); });
-$('run').addEventListener('click', () => ask());
-$('sql').addEventListener('keydown', event => {
-  if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) { event.preventDefault(); ask(); }
+
+async function check() {
+  if (!duck || !current?.answer) return;
+  const verdict = $('verdict');
+  verdict.className = ''; verdict.textContent = '';
+  kept.set('try-' + day0, $('try').value);
+  const mine = await run(duck, $('try').value, $('mine'));
+  if (!mine) { if (!$('mine').querySelector('.error')) verdict.textContent = 'Write a query that gives the answer.'; return; }
+  try {
+    const { query: answer } = await ask(duck, current.answer);
+    const wrong = await compare(duck, mine, answer);
+    verdict.textContent = wrong ?? 'Solved! A star for your sky.';
+    if (!wrong) {
+      verdict.className = 'yes';
+      solved.add(day0);
+      kept.set('solved', [...solved]);
+      $('done').hidden = false;
+      showDoors();
+    }
+  } catch (error) {
+    verdict.textContent = 'This challenge could not be checked: ' + reason(error).split('\n')[0];
+  }
+}
+
+// The doors so far, with what is behind them.
+async function list() {
+  $('card').close();
+  $('tally').textContent = shown ? `${[...solved].filter(d => d <= shown).length} of ${shown} solved` : '';
+  $('days').replaceChildren();
+  if (!$('list').open) $('list').showModal();
+  if (!shown) { const li = document.createElement('li'); li.textContent = 'The first door opens on 1 December.'; $('days').append(li); return; }
+  const days = Array.from({ length: shown }, (_, k) => k + 1);
+  const titles = await Promise.all(days.map(d => trick(d).then(t => t.title, () => 'This door is stuck')));
+  $('days').replaceChildren(...days.map((d, k) => {
+    const li = document.createElement('li'), row = document.createElement('button');
+    const when = document.createElement('span'), name = document.createElement('span');
+    when.className = 'when'; when.textContent = `${d} December`;
+    name.className = 'name'; name.textContent = titles[k];
+    row.append(when, name);
+    if (solved.has(d)) { const tag = document.createElement('span'); tag.className = 'tag done'; tag.textContent = 'solved'; row.append(tag); }
+    row.addEventListener('click', () => open(d));
+    li.append(row);
+    return li;
+  }));
+}
+
+for (const box of [$('card'), $('list')]) {
+  box.querySelector('.close').addEventListener('click', () => box.close());
+  box.addEventListener('click', event => { if (event.target === box) box.close(); });        // a click beside it
+}
+$('contents').addEventListener('click', () => list());
+$('run').addEventListener('click', runExample);
+$('reset').addEventListener('click', () => { fit($('sql'), current.sql, 3); runExample(); });
+$('check').addEventListener('click', check);
+$('reveal').addEventListener('click', () => { fit($('try'), current.answer, 5); });
+const withEnter = (box, act) => box.addEventListener('keydown', event => {
+  if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) { event.preventDefault(); act(); }
 });
+withEnter($('sql'), runExample);
+withEnter($('try'), check);
 
 // ---------------------------------------------------------------- DuckDB
 
@@ -324,13 +475,14 @@ try {
   $('engine').textContent = 'DuckDB ' + column(await conn.query('SELECT version()'), 0)[0];
 
   // The tables the tricks query. The doors work from here on (and a door that was opened
-  // while DuckDB was still on its way is answered now).
+  // while DuckDB was still on its way gets its result now).
   for (const s of statements(await (await fetch('advent/north-pole.sql')).text())) await conn.query(s);
-  ask = () => run(conn);
-  if ($('card').open) ask();
+  duck = conn;
+  if ($('card').open) runExample();
 
-  // The query is told only what changed: the room there is, and the time once a second.
-  // The moment within the animation it takes from DuckDB's own clock.
+  // The query is told only what changed: the room there is, the time once a second, and
+  // how many challenges are solved (a star each). The moment within the animation it
+  // takes from DuckDB's own clock.
   let space = room(), told = {}, picture = '', frames = 0;
   addEventListener('resize', () => { space = room(); });
   async function tell(name, value) {
@@ -343,6 +495,7 @@ try {
       await tell('rows', space.rows);
       await tell('cols', space.cols);
       await tell('now', `'${clock()}'`);
+      await tell('solved', solved.size);
       const lines = column(await conn.query(sql), 0);
       const next = lines.join('\n');
       if (next !== picture) { picture = next; paint(lines); }       // (most frames change a few cells, some none)

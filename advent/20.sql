@@ -8,3 +8,12 @@ SELECT asked, gift
 FROM (VALUES ('telescoop'), ('ruber duk'), ('ice sckates'), ('stroybook')) AS letter(asked)
 JOIN (SELECT DISTINCT gift FROM presents) AS catalogue
      NEAREST 1 BY SIMILARITY jaro_winkler_similarity(asked, gift);
+
+-- Challenge
+--
+-- For every landing, the snow depth that was measured nearest to it in time,
+-- before or after. (town, cm) The seconds between two moments: epoch(a - b).
+
+SELECT town, cm
+FROM route
+JOIN snowfall NEAREST 1 BY DISTANCE abs(epoch(arrived - measured));

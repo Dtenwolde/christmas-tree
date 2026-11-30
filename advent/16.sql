@@ -7,3 +7,13 @@ ON kind
 USING sum(kg)
 GROUP BY elf
 ORDER BY elf;
+
+-- Challenge
+--
+-- How many presents of each kind does every child get? A row for every child, a
+-- column for every kind.
+
+PIVOT presents
+ON kind
+USING count()
+GROUP BY child;

@@ -7,3 +7,10 @@
 SELECT min(COLUMNS('speed|kg')) AS 'least_\0',
        max(COLUMNS('speed|kg')) AS 'most_\0'
 FROM reindeer;
+
+-- Challenge
+--
+-- The average speed and the average weight of the reindeer, with one avg().
+
+SELECT avg(COLUMNS('speed|kg'))
+FROM reindeer;

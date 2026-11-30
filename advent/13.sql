@@ -8,3 +8,12 @@ SELECT gift,
        words: gift.split(' ').len()
 FROM presents
 WHERE elf = 'Pepper';
+
+-- Challenge
+--
+-- A code name for every elf: the name in capitals, backwards. Each elf once, in
+-- alphabetical order of the code names.
+
+SELECT DISTINCT code: elf.upper().reverse()
+FROM presents
+ORDER BY code;
